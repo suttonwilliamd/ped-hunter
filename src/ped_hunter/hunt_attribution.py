@@ -680,9 +680,20 @@ class HuntAttribution:
     def _project(self, raw_points, state, decisions, changes, live):
         result = ActivityPoints()
         result.__dict__.update(getattr(raw_points, '__dict__', {}))
+        recorded = []
         for raw in raw_points:
             decision = decisions.get(raw['event_id']) if raw.get('kind') == 'hunt' else None
-            result.append(raw | decision | {'weapon_cost': decision['cost']} if decision else raw)
+            if not decision:
+                result.append(raw)
+            elif decision['cost'] is None:
+                # No supported split (e.g. kills looted later in a batch the log
+                # cannot pair). Plot the interval's own recorded input, as the
+                # ungrouped trend and run trajectory do, instead of a cost/average
+                # gap. Moved out of "unassigned" below, so it is counted once.
+                recorded.append(decision['raw_cost'])
+                result.append(raw | decision | {'weapon_cost': decision['raw_cost'], 'cost_display': 'recorded'})
+            else:
+                result.append(raw | decision | {'weapon_cost': decision['cost']})
         compose_healing_costs(result)
         changed_ids = set(changes)
         for point in result:
@@ -690,9 +701,16 @@ class HuntAttribution:
             if key in self._endpoints and self._endpoints[key] != self._endpoint(point):
                 changed_ids.add(key)
         active_pending = state['active']['pending'] if state and state['active'] else 0.0
-        result.attribution_active_pending = active_pending
+        # Unsupported pools are all-or-nothing (_allocate): their input is plotted.
+        unsupported = bool(state and state['active']) and (
+            decisions.get(state['active']['id'], {}).get('cost', 0.0) is None)
+        result.attribution_active_pending = 0.0 if unsupported else active_pending
         closed_pending = math.fsum(pool['pending'] for pool in state.get('closed_pools', [])) if state else 0.0
         weapon_pending = math.fsum((state['frozen_pending'], active_pending, closed_pending)) if state else 0.0
+        # An unsupported pool's pending is exactly its members' raw input, now plotted.
+        weapon_pending = math.fsum((weapon_pending, *(-amount for amount in recorded)))
+        if abs(weapon_pending) < 1e-9:
+            weapon_pending = 0.0
         result.attribution_pending = math.fsum((weapon_pending, result.healing_pending))
         result.attribution_changed_ids = changed_ids if live else set()
         result.attribution_note = ('Receipt-interval estimates; unassigned inputs remain in booked totals, not a prediction of future loot.'

@@ -683,7 +683,10 @@ class Store:
                 sample = bounded_samples([values])[0]
                 weapon_cost = decisions[event_id]['cost']
                 amount = healing.get(event_id, 0.0)
-                expected = None if weapon_cost is None else math.fsum((weapon_cost, amount))
+                # Unsupported splits plot their recorded interval input (see
+                # HuntAttribution._project) and never receive healing.
+                shown = decisions[event_id]['raw_cost'] if weapon_cost is None else weapon_cost
+                expected = math.fsum((shown, amount))
                 if (weapon_cost is None and amount) or sample[0] != expected:
                     raise ValueError("Fan cost disagrees with weapon decision plus assigned healing")
                 samples[event_id] = sample

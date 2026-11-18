@@ -607,7 +607,11 @@ killed before looting. An unusually expensive interval followed by little or no
 new input triggers a **bounded reconsideration**, not proof of a particular kill
 allocation. A robust reference needs at least five clean, completed, same-setup
 intervals from the latest 32. Variable/mixed costs or insufficient evidence stay
-ambiguous rather than falling back to invented equal shares.
+ambiguous rather than falling back to invented equal shares. Ambiguous groups
+plot their own **recorded** interval input (zero for a receipt with no new
+shots, such as the later receipts of four kills looted in a row), so the cost and
+average lines continue without a gap; that input is then plotted, not also
+counted as unassigned.
 
 The mutable window is limited to **12 receipt groups, 5 minutes, 1024 charged
 shots, and a 4096 event-ID span**. Intervening shots enter its input pool once;
@@ -618,8 +622,8 @@ not another charge or a prediction of more loot. Estimates plus unassigned input
 conserve the original recorded hunting cost. The blue **booked average** still
 includes all raw input, including unassigned cost.
 
-Amber-ring chart points and `~` costs identify estimates; unknown costs/profits
-are gray, not free wins. Recent revisions append new endpoints only to fans with
+Amber-ring chart points and `~` costs identify estimates; unpaired receipts are
+labelled *Recorded cost (unpaired)*; unknown costs/profits are gray. Recent revisions append new endpoints only to fans with
 previously observed history, retaining their earlier provisional positions.
 Pricing, equipped-weapon, repair and crafting boundaries, or window limits, freeze
 the earlier estimates and any unresolved remainder. Future evidence does not
@@ -739,6 +743,7 @@ For convenience, PED Hunter also accepts the shorthand:
 ## Changelog
 
 ### Unreleased
+- Fix cost/average gaps after delayed batch looting (several kills, then several loots): receipts the log cannot pair now plot their recorded interval input instead of no cost, with plotted + unassigned input still equal to booked input. No stored decision is rewritten.
 - Filter ordinary player/trade chat from the live event presentation while retaining raw logs, stored rows and WTB inputs.
 - Remove the entire dedicated Streamer waiting/activity section and reclaim its space in empty and populated states; retain header status and main-window feedback.
 - Refresh Manufacturing material previews on USD/PED writes, preserving small per-attempt and batch values without repricing or rebooking input (0.03025 PED × 9 = 0.27225 PED).

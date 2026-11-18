@@ -220,7 +220,7 @@ def test_normal_single_kills_and_high_solo_without_low_followup_remain_raw():
     assert not any(p.get('cost_status', '').startswith('shared_') for p in stream.points)
 
 
-def test_low_receipt_alone_does_not_revise_previous_normal_kill_or_claim_free_profit():
+def test_low_receipt_alone_does_not_revise_previous_normal_kill_and_plots_its_recorded_input():
     stream = HuntStream()
     stream.baseline()
     normal = deepcopy(stream.points[-1])
@@ -228,9 +228,11 @@ def test_low_receipt_alone_does_not_revise_previous_normal_kill_or_claim_free_pr
     previous = next(p for p in stream.points if p['event_id'] == normal['event_id'])
     assert previous['cost'] == normal['cost']
     assert previous['profit'] == normal['profit']
-    assert stream.points[-1]['cost'] is None
-    assert stream.points[-1]['profit'] is None
-    assert stream.points[-1]['delta_profit'] is None
+    latest = stream.points[-1]
+    # Unpaired: no share is borrowed from the previous kill, and no gap either.
+    assert 'ambiguous' in latest['cost_status'] and latest['cost_display'] == 'recorded'
+    assert latest['cost'] == 0
+    assert latest['avg_cost'] == pytest.approx(6 / 7)
     assert stream.points.attribution_pending == pytest.approx(0)
 
 
@@ -257,10 +259,11 @@ def test_insufficient_or_variable_reference_preserves_ambiguity_not_equal_shares
     ids = [first_id, stream.receipt(), stream.receipt()]
     members = pooled(stream.points, ids)
     assert len(members) == 3
-    assert all(p['cost'] is None and p['profit'] is None for p in members)
-    assert all(p['cost_status'] == 'shared_ambiguous' for p in members)
-    assert stream.points.attribution_pending == pytest.approx(9)
-    assert stream.points[-1]['delta_profit'] is None
+    # No equal shares: each receipt keeps its own recorded interval input.
+    assert [p['cost'] for p in members] == pytest.approx([9, 0, 0])
+    assert all(p['cost_status'] == 'shared_ambiguous' and p['cost_display'] == 'recorded' for p in members)
+    assert all(p['avg_cost'] is not None for p in members)
+    assert stream.points.attribution_pending == pytest.approx(0)
 
 
 def test_legacy_activation_and_nonlive_reads_never_backfill_historical_points():
@@ -322,7 +325,8 @@ def test_context_boundaries_freeze_pending_and_do_not_borrow_new_input(boundary)
     for _ in range(3):
         stream.receipt()
     assert pooled(stream.points, old_ids) == frozen
-    assert stream.points.attribution_pending >= 7
+    # Later unpaired receipts are plotted at their recorded input, not pending.
+    assert stream.points.attribution_pending == pytest.approx(7)
 
 
 @pytest.mark.parametrize('bound', ['time', 'receipts', 'shots', 'event_span'])
@@ -392,9 +396,9 @@ def test_more_observed_receipts_than_supported_input_reverts_to_ambiguity():
     assert [p['cost'] for p in pooled(stream.points, [first_id, second_id, third_id])] == pytest.approx([1, 1, 1])
     fourth_id = stream.receipt()
     members = pooled(stream.points, [first_id, second_id, third_id, fourth_id])
-    assert all(p['cost'] is None and p['profit'] is None for p in members)
-    assert stream.points.attribution_pending == pytest.approx(3)
-    assert stream.points[-1]['delta_profit'] is None
+    assert all(p['cost_status'] == 'shared_ambiguous' for p in members)
+    assert [p['cost'] for p in members] == pytest.approx([3, 0, 0, 0])
+    assert stream.points.attribution_pending == pytest.approx(0)
 
 
 def test_old_stable_baseline_outside_reference_lookback_cannot_support_a_split():
@@ -404,8 +408,9 @@ def test_old_stable_baseline_outside_reference_lookback_cannot_support_a_split()
     first_id = stream.shots(90)
     stream.receipt()
     ids = [first_id, stream.receipt(), stream.receipt()]
-    assert all(p['cost'] is None for p in pooled(stream.points, ids))
-    assert stream.points.attribution_pending == pytest.approx(9)
+    assert all(p['cost_status'] == 'shared_ambiguous' for p in pooled(stream.points, ids))
+    assert [p['cost'] for p in pooled(stream.points, ids)] == pytest.approx([9, 0, 0])
+    assert stream.points.attribution_pending == pytest.approx(0)
 
 
 def test_mixed_shot_price_in_one_interval_does_not_claim_a_clean_reference():
