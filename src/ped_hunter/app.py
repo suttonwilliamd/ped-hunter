@@ -4778,7 +4778,8 @@ def _streamer_trend_detail(points: list[dict[str, object]], mode: str = "PED") -
               "= unchanged" if not latest["delta_profit"] else
               f"{latest['trend_symbol']} {format_chart_money(float(latest['delta_profit']), mode, signed=True)} vs prev")
     if shared:
-        basis = "~Neighbor cost" if latest.get("cost_basis") == "neighbors" else "~Cost"
+        basis = ("Recorded cost (unpaired)" if latest.get("cost_display") == "recorded" else
+                 "~Neighbor cost" if latest.get("cost_basis") == "neighbors" else "~Cost")
         return (f"{label} · Est. profit {format_chart_money(float(latest['profit']), mode, signed=True)} · {change}\n"
                 + f"{basis} {format_chart_money(float(latest['cost']), mode)}"
                 + (f"\n{healing}" if healing else
