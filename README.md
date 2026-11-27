@@ -1,7 +1,6 @@
+# Ped Hunter
 
-# PED Hunter
-
-Free, local-first Entropia Universe profit intelligence.
+A free, local-first desktop tracker for Entropia Universe hunts, crafting, and other logged activity. It reads the game’s text chat log and stores session data locally. See [Quick start](#quick-start) to launch the desktop app and [Read-only setup diagnostics](#read-only-setup-diagnostics) if the log is not being detected.
 
 ## Philosophy
 
