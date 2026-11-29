@@ -30,12 +30,12 @@ def descendants(widget):
         yield from descendants(child)
 
 
+@pytest.mark.skipif(os.name != 'nt', reason='requires real Windows cursor and focus APIs')
 @pytest.mark.parametrize('blueprint,shared', [
     ('Simple 1 Conductors Blueprint', False),
     ('Civil War Blast Exploding Blueprint', True),
 ])
 def test_real_cursor_and_native_focus_never_create_popup_books(tmp_path, monkeypatch, blueprint, shared):
-    assert os.name == 'nt', 'Windows native acceptance, not a simulated desktop pass'
     user = ctypes.windll.user32
     previous = wintypes.POINT()
     assert user.GetCursorPos(ctypes.byref(previous))
