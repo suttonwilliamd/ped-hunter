@@ -2,6 +2,12 @@
 
 A free, local-first desktop tracker for Entropia Universe hunts, crafting, and other logged activity. It reads the game’s text chat log and stores session data locally. See [Quick start](#quick-start) to launch the desktop app and [Read-only setup diagnostics](#read-only-setup-diagnostics) if the log is not being detected.
 
+[![CI](https://github.com/suttonwilliamd/ped-hunter/actions/workflows/ci.yml/badge.svg)](https://github.com/suttonwilliamd/ped-hunter/actions/workflows/ci.yml) [Latest Windows release](https://github.com/suttonwilliamd/ped-hunter/releases/latest)
+
+PED Hunter is unofficial alpha software, not affiliated with MindArk. It does not predict or guarantee profit. Costs and returns are estimates based on recognized log events, catalog data and your loadout. The Windows executable is unsigned.
+
+See [Privacy](PRIVACY.md), [Security](SECURITY.md), and [Contributing](CONTRIBUTING.md). Keep real chat logs, avatar names, private messages and database files out of public issues; use a synthetic example where possible. See [catalog corrections](https://github.com/suttonwilliamd/ped-hunter/issues/new?template=catalog_correction.yml) for data fixes.
+
 ## Philosophy
 
 - free for everyone forever
