@@ -1,0 +1,60 @@
+{
+  "schema_version": 1,
+  "items": [
+    {
+      "name": "Restoration Chip 3 (L)",
+      "source_url": "https://api.entropianexus.com/medicalchips/43",
+      "max_tt": 6.40,
+      "max_tt_source": "User-confirmed in-game item maximum TT; numeric decay was not verified.",
+      "cost_verified": false,
+      "note": "User confirms maximum TT 6.40 PED. JoinEntropia publishes 0.99 PEC decay, 64 Mind Essence and 1.630 PEC total; with 0.0001 PED/ME the arithmetic is 0.0163 PED/use. This corroborating publication may share community data and is not measured proof. Nexus still quotes conflicting Decay 17 and MaxTT 11. Automatic cost remains unknown/unpriced; do not enable it solely from these publications. No live cast/decay test is required or authorized.",
+      "published_quote": {
+        "decay_pec": 0.99,
+        "ammo_name": "Mind Essence",
+        "ammo_units": 64,
+        "ammo_unit_value_ped": 0.0001,
+        "total_cost_pec": 1.63,
+        "evidence": "Corroborating published breakdown only; not measured/current-game cost verification."
+      },
+      "sources": [
+        "https://api.entropianexus.com/medicalchips/43",
+        "https://www.entropiacentral.com/wiki/healing-tools/restoration-chip-3-l",
+        "https://joinentropia.com/wiki/categories/fap.html",
+        "https://joinentropia.com/wiki/items/fap/278.html"
+      ]
+    },
+    {
+      "name": "Vivo S10",
+      "source_url": "https://api.entropianexus.com/medicaltools/196",
+      "note": "Cost 0.0133 PED/use = Nexus decay 1.33 PEC, no ammo (Entropia Nexus API and item page). Entropia Central lists 1.35 PEC (0.0135 PED); the catalog keeps the Nexus figure as the structured source the rest of this catalog uses. Charged once per use: each use prints one direct-heal line; 'Received Effect Over Time: Heal' appears only when the effect starts, and smaller tick lines are never charged. HoT share 20% is derived from the user's chat log (direct receipts 11.6-15.2 = 80% of 14.3-19.0; ticks <= 1.9 every ~2 s), not published. Capped, diminished or ambiguous receipts stay unpriced and are counted as such.",
+      "behavior": {
+        "has_hot": true,
+        "hot_activation": "direct_receipt",
+        "hot_fraction": 0.2,
+        "hot_duration": 10.0,
+        "hot_tick_interval": 2.0,
+        "hot_trigger": "use",
+        "behavior_source": "https://api.entropianexus.com/medicaltools/196",
+        "evidence": "Duration: Nexus description 'Part of the healing done with this tool is gained over a 10 second period' (EffectsOnUse/EffectsOnEquip empty). Fraction and tick interval: user chat log 2026-11-17, run ph-99668ce85773: direct receipts 11.6-15.2 every ~2 s with no new marker per cast, ticks 0.1-1.9 every ~2 s for ~10 s after the last cast."
+      },
+      "cost_sources": [
+        {
+          "source": "https://api.entropianexus.com/medicaltools/196",
+          "decay_pec": 1.33,
+          "used": true
+        },
+        {
+          "source": "https://entropianexus.com/items/medicaltools/tools/Vivo~S10",
+          "decay_pec": 1.33,
+          "total_cost_pec": 1.33,
+          "used": true
+        },
+        {
+          "source": "Entropia Central (user-reported, not independently fetched)",
+          "decay_pec": 1.35,
+          "used": false
+        }
+      ]
+    }
+  ]
+}

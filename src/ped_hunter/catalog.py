@@ -37,6 +37,47 @@ class AttachmentRecord:
 
 
 @dataclass(frozen=True, slots=True)
+class HealingToolRecord:
+    """Unmodified tool TT inputs; unknown source values are not free."""
+    name: str
+    decay: float | None
+    ammo: int | None = 0
+    ammo_name: str | None = None
+    ammo_unit_value: float | None = None
+    category: str = "MedicalTool"
+    tracking_limit: str | None = None
+    source_name: str = "Entropia Nexus API"
+    source_url: str = ""
+    heal_min: float | None = None
+    heal_max: float | None = None
+    uses_per_minute: float | None = None
+    cooldown: float | None = None
+    has_hot: bool = False
+    hot_fraction: float | None = None
+    hot_duration: float | None = None
+    hot_trigger: str | None = None
+    behavior_source: str = ""
+    cost_verified: bool = True
+    verification_note: str = ""
+    max_tt: float | None = None
+    secondary_healing: bool = False
+    # "direct_receipt": every use prints one direct-heal line (the HoT marker appears only when the
+    # effect starts), so each matching receipt is one activation and smaller tick lines are never charged.
+    hot_activation: str | None = None
+    hot_tick_interval: float | None = None
+
+    @property
+    def cost_per_use(self) -> float | None:
+        if not self.cost_verified or self.decay is None or self.ammo is None:
+            return None
+        if self.ammo == 0:
+            return self.decay
+        if self.ammo_unit_value is None:
+            return None
+        return self.decay + self.ammo * self.ammo_unit_value
+
+
+@dataclass(frozen=True, slots=True)
 class ResourceRecord:
     name: str
     tt_value: float
@@ -59,12 +100,14 @@ class Catalog:
         resources: dict[str, ResourceRecord],
         blueprints: dict[str, BlueprintRecord],
         aliases: dict[str, str],
+        healing_tools: dict[str, HealingToolRecord] | None = None,
     ) -> None:
         self.weapons = weapons
         self.attachments = attachments
         self.resources = resources
         self.blueprints = blueprints
         self.aliases = aliases
+        self.healing_tools = healing_tools if healing_tools is not None else {}
 
     @classmethod
     def load(cls, root: Path | None = None) -> "Catalog":
@@ -73,6 +116,7 @@ class Catalog:
         attachments = _load_attachment_records(root / "attachments.json")
         resources = _load_resource_records(root / "resources.json")
         blueprints = _load_blueprint_records(root / "crafting.json")
+        healing_tools = _load_healing_records(root / "healing_tools.json")
         _merge_aliases(aliases, root / "aliases.json")
         return cls(
             weapons=weapons,
@@ -80,15 +124,34 @@ class Catalog:
             resources=resources,
             blueprints=blueprints,
             aliases=aliases,
+            healing_tools=healing_tools,
         )
 
-    def resolve_weapon_name(self, query: str) -> str | None:
+    def exact_weapon_name(self, query: str) -> str | None:
+        """The catalog name ``query`` names exactly (any case) or by alias; never a partial match.
+
+        An exact-case name wins, so names differing only in case (legacy "RIP"/"Rip"
+        entries) each resolve to themselves.
+        """
+        text = query.strip()
+        if text in self.weapons:
+            return text
+        key = text.casefold()
+        return self._weapon_key_map().get(key) or self.aliases.get(key)
+
+    def weapon_candidates(self, query: str) -> list[str]:
+        """The one exact name for ``query``, else every name containing it (any case)."""
+        exact = self.exact_weapon_name(query)
+        if exact:
+            return [exact]
         key = query.casefold().strip()
-        if key in self._weapon_key_map():
-            return self._weapon_key_map()[key]
-        alias = self.aliases.get(key)
-        if alias:
-            return alias
+        return [name for name in self.weapons if key and key in name.casefold()]
+
+    def resolve_weapon_name(self, query: str) -> str | None:
+        exact = self.exact_weapon_name(query)
+        if exact:
+            return exact
+        key = query.casefold().strip()
         for name in self.weapons:
             if key in name.casefold():
                 return name
@@ -168,6 +231,52 @@ def _load_attachment_records(path: Path) -> dict[str, AttachmentRecord]:
     return attachments
 
 
+_HEALING_BEHAVIOR_KEYS = frozenset(
+    {"has_hot", "hot_activation", "hot_tick_interval", "hot_fraction", "hot_duration", "hot_trigger",
+     "behavior_source"})
+
+
+def _load_healing_records(path: Path) -> dict[str, HealingToolRecord]:
+    raw = _load_json(path) or {"items": []}
+    verification = _load_json(path.with_name("healing_verification.json")) or {}
+    checks = {(item["source_url"], item["name"]): item for item in verification.get("items", [])}
+    records = {}
+    for item in raw.get("items", []):
+        check = checks.get((item["source_url"], item["name"]), {})
+        # Curated behavior the Nexus import cannot derive (e.g. a HoT stated only in prose).
+        behavior = {key: value for key, value in (check.get("behavior") or {}).items()
+                    if key in _HEALING_BEHAVIOR_KEYS}
+        item = {**item, **behavior}
+        record = HealingToolRecord(
+            name=item["name"],
+            decay=float(item["decay"]) if item.get("decay") is not None else None,
+            ammo=int(item["ammo"]) if item.get("ammo") is not None else None,
+            ammo_name=item.get("ammo_name"),
+            ammo_unit_value=float(item["ammo_unit_value"]) if item.get("ammo_unit_value") is not None else None,
+            category=item["category"],
+            tracking_limit=item.get("tracking_limit", "Activation metadata is missing."),
+            source_name=item.get("source_name", "Entropia Nexus API"),
+            source_url=item["source_url"],
+            heal_min=float(item["heal_min"]) if item.get("heal_min") is not None else None,
+            heal_max=float(item["heal_max"]) if item.get("heal_max") is not None else None,
+            uses_per_minute=float(item["uses_per_minute"]) if item.get("uses_per_minute") is not None else None,
+            cooldown=float(item["cooldown"]) if item.get("cooldown") is not None else None,
+            has_hot=bool(item.get("has_hot", False)),
+            hot_fraction=float(item["hot_fraction"]) if item.get("hot_fraction") is not None else None,
+            hot_duration=float(item["hot_duration"]) if item.get("hot_duration") is not None else None,
+            hot_trigger=item.get("hot_trigger"),
+            behavior_source=item.get("behavior_source", ""),
+            cost_verified=bool(check.get("cost_verified", item.get("cost_verified", True))),
+            verification_note=check.get("note", item.get("verification_note", "")),
+            max_tt=float(check.get("max_tt", item.get("max_tt"))) if check.get("max_tt", item.get("max_tt")) is not None else None,
+            secondary_healing=bool(item.get("secondary_healing", False)),
+            hot_activation=item.get("hot_activation"),
+            hot_tick_interval=float(item["hot_tick_interval"]) if item.get("hot_tick_interval") is not None else None,
+        )
+        records[record.name] = record
+    return records
+
+
 def _load_resource_records(path: Path) -> dict[str, ResourceRecord]:
     raw = _load_json(path) or {"items": []}
     resources: dict[str, ResourceRecord] = {}
@@ -201,3 +310,15 @@ def _merge_aliases(target: dict[str, str], path: Path) -> None:
         return
     for alias, canonical in raw.items():
         target[alias.casefold()] = canonical
+
+
+def merge_weapon_supplements(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Keep verified source snapshots when refreshing the legacy weapon feed."""
+    source = _load_json(_default_catalog_root() / "weapon_supplements.json") or {}
+    supplements = [
+        {key: value for key, value in item.items()
+         if key not in {"source_record", "ammo_source_record"}}
+        for item in source.get("items", [])
+    ]
+    names = {item["name"].strip().casefold() for item in supplements}
+    return [item for item in items if item["name"].strip().casefold() not in names] + supplements

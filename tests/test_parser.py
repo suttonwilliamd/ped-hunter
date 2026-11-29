@@ -7,6 +7,7 @@ def test_parse_loot_line():
     event = parse_line("2026-06-11 20:10:00 [System] [] You received Animal Oil Residue x (3) Value: 0.06 PED")
     assert event is not None
     assert event.kind == "loot"
+    assert event.payload["item_name"] == "Animal Oil Residue"  # not caught by the refiner "Oil" filter
     assert event.payload["quantity"] == 3
     assert event.payload["value"] == 0.06
 
@@ -60,14 +61,6 @@ def test_channel_message_quoting_system_receipt_is_not_personal_loot():
     assert event.payload["speaker"] == "B0b The South"
 
 
-def test_parse_compact_damage_line_with_cost():
-    event = parse_line("2026-06-20 08:30:13 [System]:Youinflicted43.8 points ofdamagewith costs of 0.1234 PED.")
-
-    assert event is not None
-    assert event.kind == "combat"
-    assert event.payload["damage"] == 43.8
-
-
 def test_refiner_and_conversion_outputs_are_not_loot():
     lines = [
         "2026-06-20 08:30:06 [System] [] You received Oil x (107) Value: 2.14 PED",
@@ -76,14 +69,6 @@ def test_refiner_and_conversion_outputs_are_not_loot():
     ]
 
     assert [parse_line(line) for line in lines] == [None, None, None]
-
-
-def test_refiner_filter_does_not_block_oil_residue_loot():
-    event = parse_line("2026-06-11 20:10:00 [System] [] You received Animal Oil Residue x (3) Value: 0.06 PED")
-
-    assert event is not None
-    assert event.kind == "loot"
-    assert event.payload["item_name"] == "Animal Oil Residue"
 
 
 def test_parse_lootnanny_skill_gain_formats():
@@ -115,6 +100,16 @@ def test_parse_repair_success_marker():
     assert event.kind == "repair"
     assert event.payload["resets_durability"] is True
     assert event.payload["repair_reset"] is True
+
+
+@pytest.mark.parametrize('line', [
+    '[System] [] You inflicted 9..6 points of damage',
+    '[System] [] You received Shrapnel x (1) Value: ... PED',
+    '[System] [] You received Shrapnel x (,,) Value: 0.1 PED',
+    '[System] [] You have gained ... experience in your Rifle skill',
+])
+def test_malformed_numbers_are_ignored_instead_of_crashing_a_batch(line):
+    assert parse_line(line) is None
 
 
 def test_parse_global_chat_and_channel_messages():

@@ -4,21 +4,20 @@ import pytest
 
 from ped_hunter.app import (
     PedHunterApp,
-    STREAMER_DEFAULT_HEIGHT,
     STREAMER_DEFAULT_WIDTH,
-    STREAMER_MIN_HEIGHT,
-    STREAMER_MIN_WIDTH,
     _kill_trend_points,
     _kill_trend_summary,
+    _resize_cursor,
 )
 from ped_hunter.storage import LoadoutRecord, Store
 
 
-def test_streamer_window_defaults_are_smaller_than_main_dashboard() -> None:
-    assert STREAMER_DEFAULT_WIDTH == 420
-    assert STREAMER_DEFAULT_HEIGHT == 300
-    assert STREAMER_MIN_WIDTH == 340
-    assert STREAMER_MIN_HEIGHT == 250
+@pytest.mark.parametrize(
+    ("windowing_system", "expected"),
+    [("win32", "size_nw_se"), ("x11", "bottom_right_corner"), ("aqua", "bottom_right_corner")],
+)
+def test_resize_cursor_uses_tk_backend(windowing_system: str, expected: str) -> None:
+    assert _resize_cursor(windowing_system) == expected
 
 
 def test_kill_trend_points_roll_up_cost_profit_and_delta(tmp_path) -> None:
@@ -207,23 +206,33 @@ def test_app_defaults_to_last_contributed_session_and_loadout(tmp_path, monkeypa
         active = store.get_active_loadout()
         assert active is not None
         assert active.name == "Current rifle"
-        assert app.hero_session.get().startswith("Hunt · Current rifle")
+        assert app.hero_session.get().startswith("No active session")
+        assert app.hero_net.get() == "—"
     finally:
         app.destroy()
 
 
-def test_streamer_chart_section_renders_before_the_lower_priority_sections_and_fits_contents() -> None:
-    app = PedHunterApp()
+def test_streamer_chart_section_renders_before_the_lower_priority_sections_and_fits_contents(tmp_path) -> None:
+    app = PedHunterApp(store=Store(tmp_path / "streamer-layout.sqlite3"))
     try:
         app._open_streamer_window()
         streamer = app.streamer_window
         assert streamer is not None
+        backend = str(streamer.tk.call("tk", "windowingsystem"))
+        bottom = streamer.outer.pack_slaves()[-1]
+        resize = next(widget for widget in bottom.pack_slaves() if widget.cget("text") == "◢")
+        expected_cursor = "size_nw_se" if backend == "win32" else "bottom_right_corner"
+        assert resize.cget("cursor") == expected_cursor
+        assert resize.bind("<ButtonPress-1>")
+        assert resize.bind("<B1-Motion>")
+        assert resize.bind("<ButtonRelease-1>")
         pack_order = streamer.outer.pack_slaves()
         assert pack_order.index(streamer.kill_chart.master) < pack_order.index(streamer.durability_bar.master)
 
         app.update_idletasks()
-        assert streamer.winfo_width() == streamer.winfo_reqwidth()
-        assert streamer.winfo_height() == streamer.winfo_reqheight()
+        assert streamer.winfo_width() >= streamer.winfo_reqwidth()
+        assert streamer.winfo_height() >= streamer.winfo_reqheight()
+        assert streamer.winfo_width() >= STREAMER_DEFAULT_WIDTH
 
         long_loadout = LoadoutRecord(
             id=None,
@@ -252,8 +261,8 @@ def test_streamer_chart_section_renders_before_the_lower_priority_sections_and_f
         assert streamer.vars["cost"].get() == "$0.00"
         assert streamer.vars["kills"].get() == "1"
 
-        assert streamer.winfo_width() == streamer.winfo_reqwidth()
-        assert streamer.winfo_height() == streamer.winfo_reqheight()
+        assert streamer.winfo_width() >= streamer.winfo_reqwidth()
+        assert streamer.winfo_height() >= streamer.winfo_reqheight()
 
         initial_chart_height = streamer.kill_chart.winfo_height()
         streamer.geometry(f"{streamer.winfo_width()}x{streamer.winfo_height() + 120}")

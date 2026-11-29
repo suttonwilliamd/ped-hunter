@@ -11,21 +11,30 @@ from typing import Any
 TIMESTAMP_RE = re.compile(r"^(?P<ts>\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2})\s+(?P<body>.+)$")
 SYSTEM_PREFIX = r"\[System\](?:\s*:\s*|\s+\[\]\s*)"
 CHANNEL_RE = re.compile(r"^\[(?P<channel>[^\]]+)\](?:\s+\[(?P<speaker>.*?)\])?\s*(?P<message>.*)$")
+# Accept numbers, not arbitrary runs of digits/dots/commas. Malformed input
+# must not raise during conversion and discard the rest of an ingestion batch.
+NUMBER = r"\d+(?:\.\d+)?"
+QUANTITY = r"\d+(?:,\d{3})*"
 PATTERNS = {
-    "loot": re.compile(rf"{SYSTEM_PREFIX}\s*You\s*received\s*(?:\[(?P<loot_item_bracketed>.+?)\]|(?P<loot_item_plain>.+?))\s*x\s*\(?([\d,]+)\)?\s*Value:\s*([\d.]+)\s*PED(?:\s+from\s+.+)?$"),
-    "damage": re.compile(rf"{SYSTEM_PREFIX}\s*You\s*inflicted\s*([\d.]+)\s*points\s*of\s*damage(?:\s*with\s*costs\s*of\s*[\d.]+\s*PED)?\.?$"),
-    "damage_taken": re.compile(rf"{SYSTEM_PREFIX}\s*You\s*took\s*([\d.]+)\s*points\s*of\s*damage(?:\s+into\s+\[.+?\])?\.?$"),
-    "critical": re.compile(rf"{SYSTEM_PREFIX}\s*Critical\s*hit\s*-\s*Additional\s*damage!\s*You\s*inflicted\s*([\d.]+)\s*points\s*of\s*damage(?:\s*with\s*costs\s*of\s*[\d.]+\s*PED)?\.?$"),
-    "critical_armor": re.compile(rf"{SYSTEM_PREFIX}\s*Critical\s*hit\s*-\s*Armor\s*penetration!\s*You\s*took\s*([\d.]+)\s*points\s*of\s*damage(?:\s+into\s+\[.+?\])?\.?$"),
+    "loot": re.compile(rf"{SYSTEM_PREFIX}\s*You\s*received\s*(?:\[(?P<loot_item_bracketed>.+?)\]|(?P<loot_item_plain>.+?))\s*x\s*\(?({QUANTITY})\)?\s*Value:\s*({NUMBER})\s*PED(?:\s+from\s+.+)?$"),
+    "damage": re.compile(rf"{SYSTEM_PREFIX}\s*You\s*inflicted\s*({NUMBER})\s*points\s*of\s*damage(?:\s*with\s*costs\s*of\s*{NUMBER}\s*PED)?\.?$"),
+    "damage_taken": re.compile(rf"{SYSTEM_PREFIX}\s*You\s*took\s*({NUMBER})\s*points\s*of\s*damage(?:\s+into\s+\[.+?\])?\.?$"),
+    "critical": re.compile(rf"{SYSTEM_PREFIX}\s*Critical\s*hit\s*-\s*Additional\s*damage!\s*You\s*inflicted\s*({NUMBER})\s*points\s*of\s*damage(?:\s*with\s*costs\s*of\s*{NUMBER}\s*PED)?\.?$"),
+    "critical_armor": re.compile(rf"{SYSTEM_PREFIX}\s*Critical\s*hit\s*-\s*Armor\s*penetration!\s*You\s*took\s*({NUMBER})\s*points\s*of\s*damage(?:\s+into\s+\[.+?\])?\.?$"),
+    "outgoing_miss": re.compile(rf"{SYSTEM_PREFIX}\s*You\s+missed\.?$"),
     "miss": re.compile(rf"{SYSTEM_PREFIX}\s*The\s*attack\s*missed\s*you\.?$"),
     "dodge": re.compile(rf"{SYSTEM_PREFIX}\s*.*Dodged.*your\s*attack\.?$"),
     "evade": re.compile(rf"{SYSTEM_PREFIX}\s*You\s*Evaded\s*the\s*attack\.?$"),
-    "heal": re.compile(rf"{SYSTEM_PREFIX}\s*You\s*healed\s*yourself\s*([\d.]+)\s*points\.?$"),
+    "heal": re.compile(rf"^{SYSTEM_PREFIX}\s*You\s*healed\s*yourself\s*({NUMBER})\s*points\.?$"),
+    "heal_other": re.compile(rf"^{SYSTEM_PREFIX}\s*You\s*healed\s+(?P<heal_target>(?!yourself\b).+?)\s+with\s+(?P<heal_amount>{NUMBER})\s*points\.?$"),
+    "heal_effect": re.compile(rf"^{SYSTEM_PREFIX}\s*Received Effect Over Time:\s*Heal\.?$"),
+    "heal_received": re.compile(rf"^{SYSTEM_PREFIX}\s*You were healed (?P<received_heal>{NUMBER}) points by (?P<heal_caster>.+?)\.?$"),
+    "heal_diminished": re.compile(rf"^{SYSTEM_PREFIX}\s*Healing is diminished while moving\.?$"),
     "weapon": re.compile(rf"{SYSTEM_PREFIX}\s*You\s*equipped\s*(.+)$"),
-    "skill": re.compile(rf"{SYSTEM_PREFIX}\s*You\s*have\s*gained\s*([\d.]+)\s*experience\s*in\s*your\s*(.+?)\s*skill"),
-    "skill_gain": re.compile(rf"{SYSTEM_PREFIX}\s*You\s*have\s*gained\s*([\d.]+)\s*(.+)$"),
-    "skill_alt": re.compile(rf"{SYSTEM_PREFIX}\s*You\s*gained\s*([\d.]+)\s*(.+)$"),
-    "skill_improved": re.compile(rf"{SYSTEM_PREFIX}\s*Your\s*(.+?)\s*has\s*improved\s*by\s*([\d.]+)$"),
+    "skill": re.compile(rf"{SYSTEM_PREFIX}\s*You\s*have\s*gained\s*({NUMBER})\s*experience\s*in\s*your\s*(.+?)\s*skill"),
+    "skill_gain": re.compile(rf"{SYSTEM_PREFIX}\s*You\s*have\s*gained\s*({NUMBER})(?![\d.])\s*(.+)$"),
+    "skill_alt": re.compile(rf"{SYSTEM_PREFIX}\s*You\s*gained\s*({NUMBER})(?![\d.])\s*(.+)$"),
+    "skill_improved": re.compile(rf"{SYSTEM_PREFIX}\s*Your\s*(.+?)\s*has\s*improved\s*by\s*({NUMBER})$"),
     "craft_success": re.compile(rf"{SYSTEM_PREFIX}\s*You\s*successfully\s*crafted\s*(.+)$"),
     "craft_fail": re.compile(rf"{SYSTEM_PREFIX}\s*You\s*failed\s*to\s*craft\s*(.+)$"),
     "picked_up": re.compile(rf"{SYSTEM_PREFIX}\s*Picked\s*up\s*(.+?)(?:\s*\((\d+)\))?$"),
@@ -35,7 +44,8 @@ PATTERNS = {
 
 CONVERSION_OUTPUT_ITEM_NAMES = {"oil", "universal ammo"}
 CONVERSION_OUTPUT_ITEM_SUFFIXES = (" ingot",)
-TRADE_SEPARATOR_RE = re.compile(r"\s*(?:\||;|•|—|/)\s*")
+# Split ordinary slashes, but preserve the whitespace-delimited b/o price marker.
+TRADE_SEPARATOR_RE = re.compile(r"(?i)\s*(?:\||;|•|—|(?!(?<=\sb)/o\s)/)\s*")
 WTB_MARKER_RE = re.compile(r"(?i)\b(?:wtb|want\s+to\s+buy)\b")
 WTS_MARKER_RE = re.compile(r"(?i)\b(?:wts|want\s+to\s+sell)\b")
 PRICE_SPLIT_RE = re.compile(r"(?i)\s+(?:@|for|at|paying|offer(?:ing)?|buy(?:ing)?|b/o|bo)\s+")
@@ -110,13 +120,33 @@ def parse_line(line: str) -> ParsedEvent | None:
                 },
             )
 
-        if kind in {"damage", "damage_taken", "critical", "critical_armor", "heal"}:
+        if kind in {"heal", "heal_other"}:
+            return ParsedEvent(
+                kind="combat", timestamp=timestamp, raw_message=line,
+                payload={
+                    "healed": float(match.group(1) if kind == "heal" else match.group("heal_amount")),
+                    "healing_action": "self" if kind == "heal" else "other",
+                    "healing_target": "self" if kind == "heal" else match.group("heal_target").strip(),
+                },
+            )
+        if kind in {"heal_effect", "heal_received", "heal_diminished"}:
+            payload = {
+                "healed": float(match.group("received_heal")) if kind == "heal_received" else 0.0,
+                "healing_action": {
+                    "heal_effect": "effect_start", "heal_received": "received",
+                    "heal_diminished": "diminished",
+                }[kind],
+            }
+            if kind == "heal_received":
+                payload["healing_caster"] = match.group("heal_caster").strip()
+            return ParsedEvent(kind="combat", timestamp=timestamp, raw_message=line, payload=payload)
+
+        if kind in {"damage", "damage_taken", "critical", "critical_armor"}:
             key = {
                 "damage": "damage",
                 "damage_taken": "damage_taken",
                 "critical": "damage",
                 "critical_armor": "damage_taken",
-                "heal": "healed",
             }[kind]
             return ParsedEvent(
                 kind="combat",
@@ -127,6 +157,8 @@ def parse_line(line: str) -> ParsedEvent | None:
 
         if kind == "miss":
             return ParsedEvent(kind="combat", timestamp=timestamp, raw_message=line, payload={"miss": True})
+        if kind == "outgoing_miss":
+            return ParsedEvent(kind="combat", timestamp=timestamp, raw_message=line, payload={"outgoing_miss": True})
         if kind == "dodge":
             return ParsedEvent(kind="combat", timestamp=timestamp, raw_message=line, payload={"dodged": True})
         if kind == "evade":
